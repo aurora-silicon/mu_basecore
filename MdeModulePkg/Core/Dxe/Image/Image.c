@@ -280,6 +280,37 @@ CoreInitializeImageServices (
   return Status;
 }
 
+typedef struct {
+  UINT64                  Magic;
+  UINT64                  Version;
+  UINT64                  AttemptCount;
+  UINT64                  EntryCount;
+  UINT64                  ReturnCount;
+  EFI_HANDLE              ImageHandle;
+  EFI_PHYSICAL_ADDRESS    ImageBase;
+  UINT64                  ImageSize;
+  EFI_PHYSICAL_ADDRESS    EntryPoint;
+  EFI_STATUS              LastStatus;
+} AURORA_DXE_TRACE;
+
+//
+// A debugger-readable breadcrumb for early J813 DXE bring-up.  It deliberately
+// lives in DxeCore so a stalled driver can be identified from m1n1 memory
+// without single-stepping the resident monitor.
+//
+volatile AURORA_DXE_TRACE  gAuroraDxeTrace = {
+  SIGNATURE_64 ('A', 'U', 'R', 'D', 'X', 'E', '0', '1'),
+  1,
+  0,
+  0,
+  0,
+  NULL,
+  0,
+  0,
+  0,
+  EFI_NOT_READY
+};
+
 /**
   Read image file (specified by UserHandle) into user specified buffer with specified offset
   and length.
@@ -1650,6 +1681,12 @@ CoreStartImage (
 
   Handle = ImageHandle;
 
+  gAuroraDxeTrace.AttemptCount++;
+  gAuroraDxeTrace.ImageHandle = ImageHandle;
+  gAuroraDxeTrace.ImageBase   = 0;
+  gAuroraDxeTrace.ImageSize   = 0;
+  gAuroraDxeTrace.EntryPoint  = 0;
+
   Image = CoreLoadedImageInfo (ImageHandle);
   if ((Image == NULL) ||  Image->Started) {
     return EFI_INVALID_PARAMETER;
@@ -1658,6 +1695,10 @@ CoreStartImage (
   if (EFI_ERROR (Image->LoadImageStatus)) {
     return Image->LoadImageStatus;
   }
+
+  gAuroraDxeTrace.ImageBase  = Image->ImageBasePage;
+  gAuroraDxeTrace.ImageSize  = EFI_PAGES_TO_SIZE (Image->NumberOfPages);
+  gAuroraDxeTrace.EntryPoint = (EFI_PHYSICAL_ADDRESS)(UINTN)Image->EntryPoint;
 
   //
   // The image to be started must have the machine type supported by DxeCore.
@@ -1736,8 +1777,11 @@ CoreStartImage (
     //
     // Call the image's entry point
     //
+    gAuroraDxeTrace.EntryCount++;
     Image->Started = TRUE;
     Image->Status  = Image->EntryPoint (ImageHandle, Image->Info.SystemTable);
+    gAuroraDxeTrace.LastStatus = Image->Status;
+    gAuroraDxeTrace.ReturnCount++;
 
     //
     // If the image returns, exit it through Exit()

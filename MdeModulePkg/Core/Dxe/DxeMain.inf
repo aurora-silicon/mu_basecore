@@ -74,6 +74,7 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  AppleSiliconPkg/AppleSiliconPkg.dec
 
 [LibraryClasses]
   BaseMemoryLib
@@ -186,6 +187,7 @@
   gEfiMemoryAttributeProtocolGuid               ## CONSUMES                  ## MS_CHANGE
 
 [Pcd]
+  gAppleSiliconPkgTokenSpaceGuid.PcdBootArgsPointer                            ## CONSUMES
   gEfiMdeModulePkgTokenSpaceGuid.PcdLoadFixAddressBootTimeCodePageNumber    ## SOMETIMES_CONSUMES
   gEfiMdeModulePkgTokenSpaceGuid.PcdLoadFixAddressRuntimeCodePageNumber     ## SOMETIMES_CONSUMES
   gEfiMdeModulePkgTokenSpaceGuid.PcdLoadModuleAtFixAddressEnable            ## CONSUMES

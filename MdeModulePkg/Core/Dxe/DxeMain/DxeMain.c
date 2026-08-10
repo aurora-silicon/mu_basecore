@@ -7,6 +7,66 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include "DxeMain.h"
+#include <Library/AppleDTLib.h>
+
+//
+// J813 bring-up checkpoints.  The normal serial console is not available
+// until well into DXE, so leave a small row of framebuffer blocks after each
+// major DXE Core boundary.  This is intentionally write-only: it cannot alter
+// control flow, allocate memory, or depend on Boot Services being live.
+//
+STATIC
+VOID
+MuDxeVisualCheckpoint (
+  IN UINTN  Stage
+  )
+{
+  STATIC CONST UINT32  Colors[] = {
+    0x00FFFFFF,
+    0x0000FFFF,
+    0x0000FF00,
+    0x00FFFF00,
+    0x00FF8000,
+    0x00FF00FF,
+    0x00FF0000
+  };
+  CONST struct boot_args  *BootArgs;
+  volatile UINT32         *Row;
+  UINTN                   Index;
+  UINTN                   RowIndex;
+  UINTN                   X;
+  UINTN                   Y;
+  UINTN                   XStart;
+  UINTN                   YStart;
+
+  if ((Stage < 0x30) || (Stage > 0x3D)) {
+    return;
+  }
+
+  BootArgs = (CONST struct boot_args *)(UINTN)FixedPcdGet64 (PcdBootArgsPointer);
+  if ((BootArgs == NULL) || (BootArgs->video.base == 0) ||
+      (BootArgs->video.stride < sizeof (UINT32)) ||
+      (BootArgs->video.width < 448) || (BootArgs->video.height < 160)) {
+    return;
+  }
+
+  Index    = (Stage - 0x30) % ARRAY_SIZE (Colors);
+  RowIndex = (Stage - 0x30) / ARRAY_SIZE (Colors);
+  XStart   = 24 + (Index * 56);
+  YStart   = 88 + (RowIndex * 32);
+
+  for (Y = YStart; Y < (YStart + 24); Y++) {
+    Row = (volatile UINT32 *)(UINTN)(
+                                  BootArgs->video.base +
+                                  (Y * BootArgs->video.stride)
+                                  );
+    for (X = XStart; X < (XStart + 48); X++) {
+      Row[X] = Colors[Index];
+    }
+  }
+
+  MemoryFence ();
+}
 
 //
 // DXE Core Global Variables for Protocols from PEI
@@ -247,6 +307,8 @@ DxeMain (
   EFI_VECTOR_HANDOFF_INFO       *VectorInfo;
   VOID                          *EntryPoint;
 
+  MuDxeVisualCheckpoint (0x30);
+
   //
   // Setup the default exception handlers
   //
@@ -265,6 +327,8 @@ DxeMain (
   Status = InitializeSeparateExceptionStacks (NULL, NULL);
   ASSERT_EFI_ERROR (Status);
 
+  MuDxeVisualCheckpoint (0x31);
+
   //
   // Initialize Debug Agent to support source level debug in DXE phase
   //
@@ -274,6 +338,8 @@ DxeMain (
   // Initialize Memory Services
   //
   CoreInitializeMemoryServices (&HobStart, &MemoryBaseAddress, &MemoryLength);
+
+  MuDxeVisualCheckpoint (0x32);
 
   MemoryProfileInit (HobStart);
 
@@ -298,6 +364,8 @@ DxeMain (
   Status = CoreInitializeGcdServices (&HobStart, MemoryBaseAddress, MemoryLength);
   ASSERT_EFI_ERROR (Status);
 
+  MuDxeVisualCheckpoint (0x33);
+
   //
   // Allocate the EFI System Table and EFI Runtime Service Table from EfiRuntimeServicesData
   // Use the templates to initialize the contents of the EFI System Table and EFI Runtime Services Table
@@ -319,6 +387,7 @@ DxeMain (
   // Call constructor for all libraries
   //
   ProcessLibraryConstructorList (gDxeCoreImageHandle, gDxeCoreST);
+  MuDxeVisualCheckpoint (0x34);
   PERF_CROSSMODULE_END ("PEI");
   PERF_CROSSMODULE_BEGIN ("DXE");
 
@@ -465,6 +534,8 @@ DxeMain (
   Status = CoreInitializeEventServices ();
   ASSERT_EFI_ERROR (Status);
 
+  MuDxeVisualCheckpoint (0x35);
+
   //
   // Give the debug agent a chance to initialize with events.
   //
@@ -540,6 +611,8 @@ DxeMain (
   Status = InitializeSectionExtraction (gDxeCoreImageHandle, gDxeCoreST);
   ASSERT_EFI_ERROR (Status);
 
+  MuDxeVisualCheckpoint (0x36);
+
   // MU_CHANGE [BEGIN] - Support all TPLs
   //
   // Produce Internal Event Services
@@ -556,10 +629,14 @@ DxeMain (
   //
   CoreInitializeDispatcher ();
 
+  MuDxeVisualCheckpoint (0x37);
+
   //
   // Invoke the DXE Dispatcher
   //
   CoreDispatcher ();
+
+  MuDxeVisualCheckpoint (0x38);
 
   //
   // Display Architectural protocols that were not loaded if this is DEBUG build

@@ -771,6 +771,18 @@ LoadDxeCoreFromFv (
   IN UINTN  StackSize
   );
 
+typedef
+VOID
+(EFIAPI *PRE_PI_PROGRESS_CALLBACK)(
+  IN UINT64  Stage
+  );
+
+VOID
+EFIAPI
+SetPrePiProgressCallback (
+  IN PRE_PI_PROGRESS_CALLBACK  ProgressCallback OPTIONAL
+  );
+
 EFI_STATUS
 EFIAPI
 DecompressFirstFv (
